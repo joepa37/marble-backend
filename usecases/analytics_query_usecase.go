@@ -40,7 +40,7 @@ func (uc AnalyticsQueryUsecase) DecisionOutcomePerDay(ctx context.Context,
 
 	_, tzOffset := filters.End.In(filters.Timezone).Zone()
 
-	subquery := squirrel.Select(fmt.Sprintf("(created_at + interval %d seconds)::date as date, outcome, count() as decisions", tzOffset)).
+	subquery := squirrel.Select(decisionOutcomePerDayColumns(tzOffset)).
 		From(uc.analyticsFactory.BuildTarget("decisions", scenario.OrganizationId, scenario.TriggerObjectType)).
 		Where("created_at between ? and ?", filters.Start, filters.End).
 		GroupBy("date", "outcome")
@@ -63,6 +63,13 @@ func (uc AnalyticsQueryUsecase) DecisionOutcomePerDay(ctx context.Context,
 		order by date`, sql)
 
 	return repositories.AnalyticsRawScanStruct[analytics.DecisionOutcomePerDay](ctx, exec, query, args...)
+}
+
+// decisionOutcomePerDayColumns counts decisions per day and outcome, each decision on its day in the caller's time
+// zone. The offset is a quoted interval literal: DuckDB refuses a negative number in `interval -21600 seconds`, which
+// is every time zone west of UTC.
+func decisionOutcomePerDayColumns(tzOffset int) string {
+	return fmt.Sprintf("(created_at + interval '%d seconds')::date as date, outcome, count() as decisions", tzOffset)
 }
 
 func (uc AnalyticsQueryUsecase) DecisionsScoreDistribution(ctx context.Context,
